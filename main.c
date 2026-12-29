@@ -25,19 +25,23 @@
 #if defined(PLATFORM_PS4)
 #include <ps4/kernel.h>
 #include <ps4/klog.h>
-#define PAYLOAD_EXEC_NAME "nanodns-ps4.elf"
+#define PAYLOAD_EXEC_NAME "nanodns-max-ps4.elf"
 #elif defined(PLATFORM_PS5)
 #include <ps5/kernel.h>
 #include <ps5/klog.h>
-#define PAYLOAD_EXEC_NAME "nanodns.elf"
+#define PAYLOAD_EXEC_NAME "nanodns-max.elf"
+#define ORIGINAL_EXEC_NAME "nanodns.elf"
 #else
 #error "Define PLATFORM_PS4 or PLATFORM_PS5"
 #endif
 
-#define APP_NAME "NanoDNS"
-#define APP_VERSION "0.4"
-#define APP_COPYRIGHT "(c) Drakmor"
-#define DATA_DIR "/data/nanodns"
+/* nanoDNS Max: a modified version of nanoDNS by Drakmor
+ * (https://github.com/drakmor/nanoDNS), GPL-3.0. Modified 2026-12-29:
+ * built-in strict Sony block, no default exceptions, separate config folder. */
+#define APP_NAME "NanoDNS Max"
+#define APP_VERSION "1.0"
+#define APP_COPYRIGHT "(based on nanoDNS by Drakmor)"
+#define DATA_DIR "/data/nanodns-max"
 #define CONFIG_PATH DATA_DIR "/nanodns.ini"
 #define DEFAULT_LOG_PATH DATA_DIR "/nanodns.log"
 #define DNS_PORT 53
@@ -103,6 +107,7 @@ typedef struct {
   int timeout_ms;
   int debug_enabled;
   int quiet_enabled;
+  int strict_enabled;
   struct in_addr bind_addr;
   char bind_text[INET_ADDRSTRLEN];
   bool bind6_enabled;
@@ -147,6 +152,7 @@ static const char *k_default_config =
     "# log=<path>\n"
     "# debug=0|1\n"
     "# quiet=0|1\n"
+    "# strict=0|1 (1 = always block Sony domains, even if listed in [exceptions])\n"
     "# bind=<IPv4>\n"
     "# bind6=<IPv6>|off\n"
     "# Use 0.0.0.0 to listen on all IPv4 interfaces\n"
@@ -170,6 +176,7 @@ static const char *k_default_config =
     "log=" DEFAULT_LOG_PATH "\n"
     "debug=0\n"
     "quiet=0\n"
+    "strict=1\n"
     "bind=127.0.0.1\n"
     "bind6=::1\n"
     "\n"
@@ -180,25 +187,38 @@ static const char *k_default_config =
     "timeout_ms=1500\n"
     "\n"
     "[overrides]\n"
+    "# Whole Sony domains\n"
+    "playstation.com=0.0.0.0\n"
     "*.playstation.com=0.0.0.0\n"
     "*.playstation.com.*=0.0.0.0\n"
-    "playstation.com=0.0.0.0\n"
+    "playstation.net=0.0.0.0\n"
     "*.playstation.net=0.0.0.0\n"
     "*.playstation.net.*=0.0.0.0\n"
-    "*.psndl.net=0.0.0.0\n"
-    "playstation.net=0.0.0.0\n"
     "psndl.net=0.0.0.0\n"
+    "*.psndl.net=0.0.0.0\n"
+    "*.psndl.net.*=0.0.0.0\n"
+    "sonyentertainmentnetwork.com=0.0.0.0\n"
+    "*.sonyentertainmentnetwork.com=0.0.0.0\n"
+    "*.sonyentertainmentnetwork.com.*=0.0.0.0\n"
+    "# Hosts seen in the PS5 boot capture (already covered above, listed for clarity)\n"
+    "fus01.ps5.update.playstation.net=0.0.0.0\n"
+    "sgst.prod.dl.playstation.net=0.0.0.0\n"
+    "ena.net.playstation.net=0.0.0.0\n"
+    "us.np.stun.playstation.net=0.0.0.0\n"
+    "urlconfig.api.playstation.com=0.0.0.0\n"
+    "ps5.np.playstation.net=0.0.0.0\n"
+    "envelope2.np.dl.playstation.net=0.0.0.0\n"
+    "*.rnps.dl.playstation.net=0.0.0.0\n"
+    "gs-sec.ww.np.dl.playstation.net=0.0.0.0\n"
+    "qgve.dl.playstation.net=0.0.0.0\n"
+    "feature-discovery-assets-amd.dl.playstation.net=0.0.0.0\n"
+    "telemetry-console.api.playstation.com=0.0.0.0\n"
     "# *.example.com=192.168.0.10\n"
     "# exact.host.local=10.0.0.42\n"
     "\n"
     "[exceptions]\n"
-    "feature.api.playstation.com\n"
-    "*.stun.playstation.net\n"
-    "stun.*.playstation.net\n"
-    "ena.net.playstation.net\n"
-    "post.net.playstation.net\n"
-    "# auth.api.playstation.net\n"
-    "# *.allowed.playstation.net\n";
+    "# Empty on purpose. Sony names here are ignored while strict=1\n"
+    "# example.com\n";
 
 static void
 log_emit_direct(const char *buf, int to_debug) {
@@ -481,6 +501,7 @@ config_set_defaults(app_config_t *cfg) {
   cfg->timeout_ms = DEFAULT_TIMEOUT_MS;
   cfg->debug_enabled = 0;
   cfg->quiet_enabled = 0;
+  cfg->strict_enabled = 1;
   (void)config_set_bind_address(cfg, "127.0.0.1");
   (void)config_set_bind6_address(cfg, "::1");
   snprintf(cfg->log_path, sizeof(cfg->log_path), "%s", DEFAULT_LOG_PATH);
@@ -555,53 +576,11 @@ config_add_exception(app_config_t *cfg, const char *mask) {
 }
 
 static void
-config_apply_builtin_exceptions(app_config_t *cfg) {
-  cfg->exception_count = 0;
-  config_add_exception(cfg, "feature.api.playstation.com");
-  config_add_exception(cfg, "*.stun.playstation.net");
-  config_add_exception(cfg, "stun.*.playstation.net");
-  config_add_exception(cfg, "ena.net.playstation.net");
-  config_add_exception(cfg, "post.net.playstation.net");
-}
-
-static void
 config_apply_builtin_upstreams(app_config_t *cfg) {
   cfg->upstream_count = 0;
   (void)config_add_upstream(cfg, "1.1.1.1");
   (void)config_add_upstream(cfg, "8.8.8.8");
   (void)config_add_upstream(cfg, "77.88.8.8");
-}
-
-static int
-config_apply_builtin_overrides(app_config_t *cfg) {
-  cfg->rule_count = 0;
-
-  if(config_add_rule(cfg, "*.playstation.com", "0.0.0.0") != 0) {
-    return -1;
-  }
-  if(config_add_rule(cfg, "*.playstation.com.*", "0.0.0.0") != 0) {
-    return -1;
-  }
-  if(config_add_rule(cfg, "playstation.com", "0.0.0.0") != 0) {
-    return -1;
-  }
-  if(config_add_rule(cfg, "*.playstation.net", "0.0.0.0") != 0) {
-    return -1;
-  }
-  if(config_add_rule(cfg, "*.playstation.net.*", "0.0.0.0") != 0) {
-    return -1;
-  }
-  if(config_add_rule(cfg, "*.psndl.net", "0.0.0.0") != 0) {
-    return -1;
-  }
-  if(config_add_rule(cfg, "playstation.net", "0.0.0.0") != 0) {
-    return -1;
-  }
-  if(config_add_rule(cfg, "psndl.net", "0.0.0.0") != 0) {
-    return -1;
-  }
-
-  return 0;
 }
 
 #if defined(PLATFORM_PS5)
@@ -812,7 +791,8 @@ load_config(const char *path, app_config_t *cfg) {
     if(section == SECTION_GENERAL ||
        (section == SECTION_NONE &&
         (!strcasecmp(key, "log") || !strcasecmp(key, "debug") ||
-         !strcasecmp(key, "quiet") || !strcasecmp(key, "bind") ||
+         !strcasecmp(key, "quiet") || !strcasecmp(key, "strict") ||
+         !strcasecmp(key, "bind") ||
          !strcasecmp(key, "bind6")))) {
       if(!strcasecmp(key, "log")) {
         snprintf(cfg->log_path, sizeof(cfg->log_path), "%s", value);
@@ -837,6 +817,17 @@ load_config(const char *path, app_config_t *cfg) {
                              "[nanodns] warning: %s:%zu invalid quiet value '%s', keeping %s\n",
                              path, line_no, value,
                              cfg->quiet_enabled ? "enabled" : "disabled");
+        }
+      } else if(!strcasecmp(key, "strict")) {
+        int parsed_strict;
+
+        if(parse_int_strict(value, &parsed_strict) == 0) {
+          cfg->strict_enabled = parsed_strict != 0 ? 1 : 0;
+        } else {
+          config_add_warning(cfg,
+                             "[nanodns] warning: %s:%zu invalid strict value '%s', keeping %s\n",
+                             path, line_no, value,
+                             cfg->strict_enabled ? "enabled" : "disabled");
         }
       } else if(!strcasecmp(key, "bind")) {
         if(config_set_bind_address(cfg, value) != 0) {
@@ -1226,6 +1217,36 @@ has_matching_exception(const app_config_t *cfg, const char *domain) {
   }
 
   return 0;
+}
+
+/* Sony domains that strict mode always blocks. */
+static const char *const k_sony_domains[] = {
+    "playstation.com",
+    "playstation.net",
+    "psndl.net",
+    "sonyentertainmentnetwork.com",
+};
+
+/* True when a Sony domain appears in the name on whole-label boundaries:
+ * playstation.net, a.b.playstation.net and a.playstation.net.cdn.example all
+ * match, notplaystation.net does not. */
+static bool
+is_sony_domain(const char *domain) {
+  for(size_t i = 0; i < sizeof(k_sony_domains) / sizeof(k_sony_domains[0]);
+      ++i) {
+    size_t len = strlen(k_sony_domains[i]);
+    const char *hit = domain;
+
+    while((hit = strstr(hit, k_sony_domains[i])) != NULL) {
+      if((hit == domain || hit[-1] == '.') &&
+         (hit[len] == '\0' || hit[len] == '.')) {
+        return true;
+      }
+      ++hit;
+    }
+  }
+
+  return false;
 }
 
 static int
@@ -1880,10 +1901,32 @@ handle_dns_request(const app_config_t *cfg, int server_fd, int *upstream_fds,
 
   log_dns_query(&question, client_addr);
 
-  if(question.qdcount == 1 && question.qclass == 1) {
-    const override_rule_t *rule = NULL;
+  /* Only the first question is inspected, so never forward a packet that could
+   * carry a second, unchecked name. */
+  if(question.qdcount != 1) {
+    log_printf("[nanodns] refusing query with %u questions\n",
+               question.qdcount);
+    if(build_error_response(request, request_len, &question, 5, response,
+                            sizeof(response), &response_len) == 0) {
+      send_dns_response_to_client(server_fd, response, response_len,
+                                  client_addr, client_len, "refused",
+                                  "sendto(client, refused)");
+    }
+    return;
+  }
 
-    if(has_matching_exception(cfg, question.qname)) {
+  {
+    static const override_rule_t strict_rule = {
+        .mask = "(strict)", .addr = {0}, .text = "0.0.0.0"};
+    const override_rule_t *rule = NULL;
+    bool strict_block =
+        cfg->strict_enabled && is_sony_domain(question.qname);
+
+    if(strict_block) {
+      rule = &strict_rule;
+    } else if(question.qclass != 1) {
+      rule = NULL;
+    } else if(has_matching_exception(cfg, question.qname)) {
       log_printf("[nanodns] exception matched, bypassing override for %s\n",
                  question.qname);
     } else {
@@ -1897,7 +1940,8 @@ handle_dns_request(const app_config_t *cfg, int server_fd, int *upstream_fds,
       log_printf("[nanodns] override matched %s -> %s for %s\n", rule->mask,
                  rule->text, question.qname);
 
-      if(question.qtype == 1 || question.qtype == 255) {
+      if(question.qclass == 1 &&
+         (question.qtype == 1 || question.qtype == 255)) {
         build_rc = build_override_response(request, &question, &rule->addr,
                                            response, sizeof(response),
                                            &response_len);
@@ -2076,8 +2120,7 @@ main(void) {
   if(load_config(CONFIG_PATH, &cfg) != 0) {
     config_set_defaults(&cfg);
     config_apply_builtin_upstreams(&cfg);
-    (void)config_apply_builtin_overrides(&cfg);
-    config_apply_builtin_exceptions(&cfg);
+    /* No rules needed here: strict mode is on by default and blocks Sony. */
   } else {
     config_loaded = 1;
   }
@@ -2115,6 +2158,8 @@ main(void) {
              cfg.debug_enabled ? "enabled" : "disabled");
   log_printf("[nanodns] quiet mode: %s\n",
              cfg.quiet_enabled ? "enabled" : "disabled");
+  log_printf("[nanodns] strict Sony block: %s\n",
+             cfg.strict_enabled ? "enabled" : "disabled");
   log_printf("[nanodns] bind IPv4: %s:%d\n", cfg.bind_text, DNS_PORT);
   if(cfg.bind6_enabled) {
     log_printf("[nanodns] bind IPv6: [%s]:%d\n", cfg.bind6_text, DNS_PORT);
@@ -2139,7 +2184,9 @@ main(void) {
   }
 
 #if defined(PLATFORM_PS5)
-  if(terminate_existing_instances(PAYLOAD_EXEC_NAME) != 0) {
+  /* The original nanoDNS holds the same port, so stop it as well. */
+  if(terminate_existing_instances(PAYLOAD_EXEC_NAME) != 0 ||
+     terminate_existing_instances(ORIGINAL_EXEC_NAME) != 0) {
     close_upstream_sockets(upstream_fds, MAX_UPSTREAMS);
     logger_fini();
     return EXIT_FAILURE;

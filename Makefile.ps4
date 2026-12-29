@@ -7,7 +7,7 @@ else
     $(error PS4_PAYLOAD_SDK is undefined)
 endif
 
-ELF := nanodns-ps4.elf
+ELF := nanodns-max-ps4.elf
 ELF_STRIP := $(firstword $(wildcard $(PS4_PAYLOAD_SDK)/bin/orbis-llvm-strip) \
 	$(wildcard $(PS4_PAYLOAD_SDK)/bin/orbis-strip))
 

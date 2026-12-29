@@ -1,29 +1,27 @@
-# nanoDNS for PS4/PS5
+# nanoDNS Max for PS5
 
-**Repository:** https://github.com/drakmor/nanoDNS
+A modified version of [nanoDNS](https://github.com/drakmor/nanoDNS) by Drakmor, under the
+same GPL-3.0 license. Modified 2026-12-29. It blocks every name under these Sony domains:
+`playstation.com`, `playstation.net`, `psndl.net`, `sonyentertainmentnetwork.com`.
 
-**Discord:** https://discord.gg/x2Ppvzwjhm
+## What changed
 
-Minimal PS4/PS5 payload DNS proxy that:
+- `strict=1` (default): Sony names are blocked in the code itself, so a missing rule or an
+  `[exceptions]` entry cannot let one through. Set `strict=0` to use only your own rules.
+- The original's default exceptions (`ena.net`, `post.net`, `stun`, `feature.api`) are gone.
+- `sonyentertainmentnetwork.com` is blocked as well.
+- Queries holding more than one name are refused instead of forwarded unchecked.
+- Settings live in `/data/nanodns-max`, so an old nanoDNS config is not picked up.
+- It stops a running original nanoDNS on the PS5, because both need port 53.
 
-- listens on configurable local IPv4 and IPv6 addresses on port `53`
-- applies local IPv4 overrides for domains matching shell-style masks
-- forwards all other DNS queries to upstream resolvers from `/data/nanodns/nanodns.ini`
-- stores runtime files under `/data/nanodns`
-- writes DNS queries and responses to a log file
-- can additionally mirror logs to `stdout`/`klog` when `debug=1`
-- supports an exceptions block to bypass local overrides for selected domains
-- can bind the listening sockets to specific local IPv4 and IPv6 addresses
+## Limits
 
-Upstream resolvers are tried in the order listed in the config. The payload
-stops on the first valid response within the configured timeout budget.
-
-## 💜 Support Development
-
- If you want to support this project, you can donate
- - USDT (TRC-20):  **`TKaUGEwMm9KBXzEoiaaKYBX2yCHAKASW3p`**
- - USDT (ERC-20):  **`0x313dD245dBA957A5560618eA882d08e66aaFb430`**
- - USDC (Solana):  **`5kv7j2RbUGaSP1kU1cZWj9jHH7d6rfvxmK6YXTYbH4um`**
+- It only works while the payload is running. It cannot filter anything during boot, before
+  you load it. For that, set the PS5's DNS to `127.0.0.1` with no other DNS server, or block
+  the domains on the router (`sony-blocklist.txt`).
+- DNS blocking does not stop connections made straight to an IP address.
+- PSN sign-in, the store, online play and the PSN connection test will not work.
+- The PS4 build has not been tested.
 
 ## Build
 
@@ -53,15 +51,16 @@ make -f Makefile.ps4 test PS4_HOST=<ps4-ip-or-hostname>
 
 ## Config
 
-At startup the payload uses the directory `/data/nanodns`.
-The config file path is `/data/nanodns/nanodns.ini`.
+At startup the payload uses the directory `/data/nanodns-max`.
+The config file path is `/data/nanodns-max/nanodns.ini`.
 If the file does not exist, it creates one with defaults:
 
 ```ini
 [general]
-log=/data/nanodns/nanodns.log
+log=/data/nanodns-max/nanodns.log
 debug=0
 quiet=0
+strict=1
 bind=127.0.0.1
 bind6=::1
 
@@ -72,29 +71,39 @@ server=77.88.8.8
 timeout_ms=1500
 
 [overrides]
+# Whole Sony domains
+playstation.com=0.0.0.0
 *.playstation.com=0.0.0.0
 *.playstation.com.*=0.0.0.0
-playstation.com=0.0.0.0
+playstation.net=0.0.0.0
 *.playstation.net=0.0.0.0
 *.playstation.net.*=0.0.0.0
-*.psndl.net=0.0.0.0
-playstation.net=0.0.0.0
 psndl.net=0.0.0.0
+*.psndl.net=0.0.0.0
+*.psndl.net.*=0.0.0.0
+sonyentertainmentnetwork.com=0.0.0.0
+*.sonyentertainmentnetwork.com=0.0.0.0
+*.sonyentertainmentnetwork.com.*=0.0.0.0
+# Hosts seen in the PS5 boot capture (already covered above, listed for clarity)
+fus01.ps5.update.playstation.net=0.0.0.0
+sgst.prod.dl.playstation.net=0.0.0.0
+ena.net.playstation.net=0.0.0.0
+us.np.stun.playstation.net=0.0.0.0
+urlconfig.api.playstation.com=0.0.0.0
+ps5.np.playstation.net=0.0.0.0
+envelope2.np.dl.playstation.net=0.0.0.0
+*.rnps.dl.playstation.net=0.0.0.0
+gs-sec.ww.np.dl.playstation.net=0.0.0.0
+qgve.dl.playstation.net=0.0.0.0
+feature-discovery-assets-amd.dl.playstation.net=0.0.0.0
+telemetry-console.api.playstation.com=0.0.0.0
 # *.example.com=192.168.0.10
 # exact.host.local=10.0.0.42
 
 [exceptions]
-feature.api.playstation.com
-*.stun.playstation.net
-stun.*.playstation.net
-ena.net.playstation.net
-post.net.playstation.net
-# auth.api.playstation.net
-# *.allowed.playstation.net
+# Empty on purpose. Sony names here are ignored while strict=1
+# example.com
 ```
-
-An existing `/data/nanodns/nanodns.ini` is kept on upgrade, so if yours still
-lists `gst.prod.dl.playstation.net` under `[exceptions]`, remove that line by hand.
 
 Override masks use shell-style wildcard matching with `*`, `?`, bracket classes
 like `[abc]`, ranges like `[a-z]`, and negated classes like `[!0-9]`, for example:
@@ -135,3 +144,4 @@ server=1.1.1.1
 Entries in `[exceptions]` are also shell-style masks, one per line. If a query
 matches an exception, it is forwarded to upstream DNS and bypasses all local
 override rules.
+Sony names listed there are ignored while `strict=1`.

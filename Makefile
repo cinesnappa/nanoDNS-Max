@@ -7,7 +7,7 @@ else
     $(error PS5_PAYLOAD_SDK is undefined)
 endif
 
-ELF := nanodns.elf
+ELF := nanodns-max.elf
 ELF_STRIP := $(firstword $(wildcard $(PS5_PAYLOAD_SDK)/bin/prospero-llvm-strip) \
 	$(wildcard $(PS5_PAYLOAD_SDK)/bin/prospero-strip))
 

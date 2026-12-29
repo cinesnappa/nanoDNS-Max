@@ -1,0 +1,6 @@
+! Sony block for a whole network (AdGuard Home, or Pi-hole v6 as a subscribed list)
+! Each line blocks the domain and everything under it.
+||playstation.com^
+||playstation.net^
+||psndl.net^
+||sonyentertainmentnetwork.com^

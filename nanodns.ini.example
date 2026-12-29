@@ -1,42 +1,73 @@
-# nanoDNS example configuration
+# NanoDNS Max configuration
+#
+# [general]
+# log=<path>
+# debug=0|1
+# quiet=0|1
+# strict=0|1 (1 = always block Sony domains, even if listed in [exceptions])
+# bind=<IPv4>
+# bind6=<IPv6>|off
+# Use 0.0.0.0 to listen on all IPv4 interfaces
+# Use :: to listen on all IPv6 interfaces
+# Use off to disable the IPv6 listener
+#
+# [upstream]
+# server=<IPv4>|gateway
+# Servers are tried in order until one replies
+# gateway is the network's default gateway, which usually runs its DNS
+# timeout_ms=<integer-total-budget>
+#
+# [overrides]
+# <dns-mask>=<IPv4>
+# Supports shell-style masks: *.example.com, api??.test.local, [ab]*.lab
+#
+# [exceptions]
+# One hostname or mask per line; these bypass local overrides
 
 [general]
-log=/data/nanodns/nanodns.log
+log=/data/nanodns-max/nanodns.log
 debug=0
-# set to 1 to disable popup notifications
 quiet=0
-# use 0.0.0.0 to listen on all local IPv4 interfaces
+strict=1
 bind=127.0.0.1
-# use :: to listen on all local IPv6 interfaces
-# use off to disable the IPv6 listener
 bind6=::1
 
 [upstream]
-# servers are tried in order
-# server=gateway is the network's default gateway (most routers answer DNS there)
-# timeout_ms is the total budget for one query
 server=1.1.1.1
 server=8.8.8.8
 server=77.88.8.8
 timeout_ms=1500
 
 [overrides]
+# Whole Sony domains
+playstation.com=0.0.0.0
 *.playstation.com=0.0.0.0
 *.playstation.com.*=0.0.0.0
-playstation.com=0.0.0.0
+playstation.net=0.0.0.0
 *.playstation.net=0.0.0.0
 *.playstation.net.*=0.0.0.0
-*.psndl.net=0.0.0.0
-playstation.net=0.0.0.0
 psndl.net=0.0.0.0
+*.psndl.net=0.0.0.0
+*.psndl.net.*=0.0.0.0
+sonyentertainmentnetwork.com=0.0.0.0
+*.sonyentertainmentnetwork.com=0.0.0.0
+*.sonyentertainmentnetwork.com.*=0.0.0.0
+# Hosts seen in the PS5 boot capture (already covered above, listed for clarity)
+fus01.ps5.update.playstation.net=0.0.0.0
+sgst.prod.dl.playstation.net=0.0.0.0
+ena.net.playstation.net=0.0.0.0
+us.np.stun.playstation.net=0.0.0.0
+urlconfig.api.playstation.com=0.0.0.0
+ps5.np.playstation.net=0.0.0.0
+envelope2.np.dl.playstation.net=0.0.0.0
+*.rnps.dl.playstation.net=0.0.0.0
+gs-sec.ww.np.dl.playstation.net=0.0.0.0
+qgve.dl.playstation.net=0.0.0.0
+feature-discovery-assets-amd.dl.playstation.net=0.0.0.0
+telemetry-console.api.playstation.com=0.0.0.0
 # *.example.com=192.168.0.10
 # exact.host.local=10.0.0.42
 
 [exceptions]
-feature.api.playstation.com
-*.stun.playstation.net
-stun.*.playstation.net
-ena.net.playstation.net
-post.net.playstation.net
-# auth.api.playstation.net
-# *.allowed.playstation.net
+# Empty on purpose. Sony names here are ignored while strict=1
+# example.com

@@ -42,7 +42,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Payload
-          path: nanodns.elf
+          path: nanodns-max.elf
           if-no-files-found: error
 
   release:
@@ -63,4 +63,4 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           prerelease: true
-          files: nanodns.elf
+          files: nanodns-max.elf
