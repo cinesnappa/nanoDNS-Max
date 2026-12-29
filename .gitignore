@@ -1,1 +1,2 @@
 *.elf
+!ready-to-use/*.elf

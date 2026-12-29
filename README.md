@@ -23,6 +23,22 @@ same GPL-3.0 license. Modified 2026-12-29. It blocks every name under these Sony
 - PSN sign-in, the store, online play and the PSN connection test will not work.
 - The PS4 build has not been tested.
 
+## Quick start
+
+`ready-to-use/nanodns-max.elf` is already built. With the PS5's ELF loader running:
+
+```sh
+git clone https://github.com/cinesnappa/nanoDNS-Max
+cd nanoDNS-Max/ready-to-use
+./send-to-ps5.sh PS5_IP
+```
+
+On Windows, run this in the same folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File send-to-ps5.ps1 PS5_IP
+```
+
 ## Build
 
 ```sh
